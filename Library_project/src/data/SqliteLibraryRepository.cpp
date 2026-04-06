@@ -328,14 +328,40 @@ bool SqliteLibraryRepository::DeleteBook(std::int64_t id, std::wstring& error)
         return false;
     }
 
+    if (!Exec("BEGIN IMMEDIATE;", error))
+    {
+        return false;
+    }
+
+    auto del_loans = Prepare(api_, db_, "DELETE FROM loans WHERE book_id=?;", error);
+    if (!del_loans)
+    {
+        Exec("ROLLBACK;", error);
+        return false;
+    }
+    if (api_.bind_int64(del_loans.get(), 1, id) != kSqliteOk ||
+        api_.step(del_loans.get()) != kSqliteDone)
+    {
+        error = Utf8ToWide(api_.errmsg(db_));
+        Exec("ROLLBACK;", error);
+        return false;
+    }
+
     auto del = Prepare(api_, db_, "DELETE FROM books WHERE id=?;", error);
     if (!del)
     {
+        Exec("ROLLBACK;", error);
         return false;
     }
     if (api_.bind_int64(del.get(), 1, id) != kSqliteOk || api_.step(del.get()) != kSqliteDone)
     {
         error = Utf8ToWide(api_.errmsg(db_));
+        Exec("ROLLBACK;", error);
+        return false;
+    }
+
+    if (!Exec("COMMIT;", error))
+    {
         return false;
     }
     return true;
@@ -413,14 +439,40 @@ bool SqliteLibraryRepository::DeleteReader(std::int64_t id, std::wstring& error)
         return false;
     }
 
+    if (!Exec("BEGIN IMMEDIATE;", error))
+    {
+        return false;
+    }
+
+    auto del_loans = Prepare(api_, db_, "DELETE FROM loans WHERE reader_id=?;", error);
+    if (!del_loans)
+    {
+        Exec("ROLLBACK;", error);
+        return false;
+    }
+    if (api_.bind_int64(del_loans.get(), 1, id) != kSqliteOk ||
+        api_.step(del_loans.get()) != kSqliteDone)
+    {
+        error = Utf8ToWide(api_.errmsg(db_));
+        Exec("ROLLBACK;", error);
+        return false;
+    }
+
     auto del = Prepare(api_, db_, "DELETE FROM readers WHERE id=?;", error);
     if (!del)
     {
+        Exec("ROLLBACK;", error);
         return false;
     }
     if (api_.bind_int64(del.get(), 1, id) != kSqliteOk || api_.step(del.get()) != kSqliteDone)
     {
         error = Utf8ToWide(api_.errmsg(db_));
+        Exec("ROLLBACK;", error);
+        return false;
+    }
+
+    if (!Exec("COMMIT;", error))
+    {
         return false;
     }
     return true;
