@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <windows.h>
 
 #include "presentation/IMainView.h"
@@ -30,6 +31,7 @@ private:
     void UpdateStatusBar();
     void CreateUiResources();
     void DestroyUiResources();
+    void DrawToolbarActionButton(const DRAWITEMSTRUCT& dis) const;
 
     static INT_PTR CALLBACK DialogAddBook(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam);
     static INT_PTR CALLBACK DialogAddReader(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam);
@@ -39,7 +41,8 @@ private:
     void ShowError(const wchar_t* message) override;
     void RenderBooks(const std::vector<Book>& items) override;
     void RenderReaders(const std::vector<Reader>& items) override;
-    void RenderLoans(const std::vector<Loan>& items) override;
+    void RenderActiveLoans(const std::vector<Loan>& items) override;
+    void RenderLoanHistory(const std::vector<Loan>& items) override;
     int GetSelectedTabIndex() const override;
 
     static std::int64_t ListViewSelectedId(HWND list);
@@ -47,6 +50,7 @@ private:
 
     HINSTANCE instance_;
     MainPresenter& presenter_;
+    std::wstring main_window_title_;
     HWND hwnd_ = nullptr;
     HWND headline_static_ = nullptr;
     HWND group_search_ = nullptr;
@@ -55,6 +59,7 @@ private:
     HWND list_books_ = nullptr;
     HWND list_readers_ = nullptr;
     HWND list_loans_ = nullptr;
+    HWND list_loan_history_ = nullptr;
     HWND edit_search_ = nullptr;
     HWND btn_action1_ = nullptr;
     HWND btn_action2_ = nullptr;
