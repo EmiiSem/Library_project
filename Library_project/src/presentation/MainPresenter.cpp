@@ -34,7 +34,39 @@ void MainPresenter::RefreshAll()
     }
     view_->RenderBooks(FilterBooks(repo_->GetAllBooks()));
     view_->RenderReaders(FilterReaders(repo_->GetAllReaders()));
-    view_->RenderLoans(FilterLoans(repo_->GetAllLoans()));
+
+    const std::vector<Loan> all_loans = repo_->GetAllLoans();
+    std::vector<Loan> active;
+    std::vector<Loan> history;
+    active.reserve(all_loans.size());
+    history.reserve(all_loans.size());
+    for (const Loan& l : all_loans)
+    {
+        if (l.returned_at.empty())
+        {
+            active.push_back(l);
+        }
+        else
+        {
+            history.push_back(l);
+        }
+    }
+    std::sort(active.begin(), active.end(), [](const Loan& a, const Loan& b) {
+        if (a.due_at != b.due_at)
+        {
+            return a.due_at < b.due_at;
+        }
+        return a.id > b.id;
+    });
+    std::sort(history.begin(), history.end(), [](const Loan& a, const Loan& b) {
+        if (a.returned_at != b.returned_at)
+        {
+            return a.returned_at > b.returned_at;
+        }
+        return a.id > b.id;
+    });
+    view_->RenderActiveLoans(FilterLoans(active));
+    view_->RenderLoanHistory(FilterLoans(history));
 }
 
 bool MainPresenter::AddBook(const std::wstring& title, const std::wstring& author, const std::wstring& isbn,
