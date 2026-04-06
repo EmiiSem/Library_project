@@ -30,12 +30,13 @@
 namespace
 {
 constexpr wchar_t kWindowClass[] = L"LibraryAppMainWindowClass";
-constexpr unsigned kMargin = 14;
-constexpr unsigned kHeadlineH = 36;
-constexpr unsigned kSearchBlockH = 80;
-constexpr unsigned kBtnBarH = 44;
-constexpr unsigned kGap = 10;
-constexpr unsigned kBtnH = 34;
+constexpr unsigned kMargin = 16;
+constexpr unsigned kHeadlineH = 40;
+constexpr unsigned kGapAfterHeadline = 20;
+constexpr unsigned kSearchBlockH = 100;
+constexpr unsigned kBtnBarH = 50;
+constexpr unsigned kGap = 12;
+constexpr unsigned kBtnH = 36;
 constexpr LPARAM kPlaceholderRowParam = -1;
 
 void SetListCell(HWND list, int row, int sub_item, const std::wstring& text)
@@ -71,6 +72,43 @@ void FillIdCombo(HWND combo, const std::vector<std::pair<std::int64_t, std::wstr
     }
 }
 
+LRESULT CALLBACK ToolbarButtonSubclassProc(const HWND hwnd, const UINT message, const WPARAM wParam, const LPARAM lParam,
+                                           const UINT_PTR, const DWORD_PTR)
+{
+    switch (message)
+    {
+    case WM_MOUSEMOVE: {
+        if (!GetPropW(hwnd, L"LibHotTrack"))
+        {
+            TRACKMOUSEEVENT tme{};
+            tme.cbSize = sizeof(tme);
+            tme.dwFlags = TME_LEAVE;
+            tme.hwndTrack = hwnd;
+            TrackMouseEvent(&tme);
+            SetPropW(hwnd, L"LibHotTrack", reinterpret_cast<HANDLE>(1));
+        }
+        if (!GetPropW(hwnd, L"LibHot"))
+        {
+            SetPropW(hwnd, L"LibHot", reinterpret_cast<HANDLE>(1));
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        break;
+    }
+    case WM_MOUSELEAVE:
+        RemovePropW(hwnd, L"LibHotTrack");
+        RemovePropW(hwnd, L"LibHot");
+        InvalidateRect(hwnd, nullptr, FALSE);
+        break;
+    case WM_DESTROY:
+        RemovePropW(hwnd, L"LibHotTrack");
+        RemovePropW(hwnd, L"LibHot");
+        break;
+    default:
+        break;
+    }
+    return DefSubclassProc(hwnd, message, wParam, lParam);
+}
+
 std::int64_t SelectedComboId(HWND combo)
 {
     const LRESULT sel = SendMessageW(combo, CB_GETCURSEL, 0, 0);
@@ -95,8 +133,8 @@ MainWindow::MainWindow(HINSTANCE instance, MainPresenter& presenter)
 
 void MainWindow::CreateUiResources()
 {
-    brush_app_ = CreateSolidBrush(RGB(245, 246, 250));
-    brush_footer_ = CreateSolidBrush(RGB(230, 233, 242));
+    brush_app_ = CreateSolidBrush(RGB(238, 242, 250));
+    brush_footer_ = CreateSolidBrush(RGB(224, 230, 244));
     brush_edit_ = CreateSolidBrush(RGB(255, 255, 255));
     font_ui_ = CreateFontW(-19, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                            CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
@@ -141,10 +179,6 @@ void MainWindow::ApplyWindowChrome()
     }
     int corner_pref = DWMWCP_ROUND;
     DwmSetWindowAttribute(hwnd_, DWMWA_WINDOW_CORNER_PREFERENCE, &corner_pref, sizeof(corner_pref));
-    const COLORREF caption = RGB(0, 103, 184);
-    DwmSetWindowAttribute(hwnd_, DWMWA_CAPTION_COLOR, &caption, sizeof(caption));
-    const COLORREF caption_text = RGB(252, 252, 252);
-    DwmSetWindowAttribute(hwnd_, DWMWA_TEXT_COLOR, &caption_text, sizeof(caption_text));
 }
 
 bool MainWindow::Create(const int nCmdShow)
@@ -178,9 +212,10 @@ bool MainWindow::Create(const int nCmdShow)
     {
         wcscpy_s(win_title, L"Учёт библиотеки");
     }
-    wcscat_s(win_title, L" — книги · читатели · выдачи");
+    wcscat_s(win_title, L" — книги · читатели · выдачи · история");
+    main_window_title_.assign(win_title);
 
-    hwnd_ = CreateWindowExW(WS_EX_APPWINDOW, kWindowClass, win_title,
+    hwnd_ = CreateWindowExW(WS_EX_APPWINDOW, kWindowClass, main_window_title_.c_str(),
                             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, CW_USEDEFAULT, CW_USEDEFAULT, 1140,
                             780, nullptr, nullptr, instance_, this);
     if (!hwnd_)
@@ -268,21 +303,34 @@ LRESULT MainWindow::OnMessage(const UINT message, const WPARAM wParam, const LPA
     case WM_NOTIFY:
         OnNotify(reinterpret_cast<LPNMHDR>(lParam));
         return 0;
+    case WM_DRAWITEM: {
+        const auto* dis = reinterpret_cast<const DRAWITEMSTRUCT*>(lParam);
+        if (dis->CtlType == ODT_BUTTON)
+        {
+            const UINT id = dis->CtlID;
+            if (id == IDC_BTN_ACTION1 || id == IDC_BTN_ACTION2 || id == IDC_BTN_ACTION3)
+            {
+                DrawToolbarActionButton(*dis);
+                return TRUE;
+            }
+        }
+        break;
+    }
     case WM_CTLCOLORSTATIC: {
         const HDC hdc = reinterpret_cast<HDC>(wParam);
         const HWND who = reinterpret_cast<HWND>(lParam);
         SetBkMode(hdc, TRANSPARENT);
         if (who == headline_static_)
         {
-            SetTextColor(hdc, RGB(18, 66, 120));
+            SetTextColor(hdc, RGB(12, 58, 118));
             return reinterpret_cast<LRESULT>(brush_app_);
         }
         if (who == search_hint_static_)
         {
-            SetTextColor(hdc, RGB(88, 90, 98));
+            SetTextColor(hdc, RGB(76, 82, 94));
             return reinterpret_cast<LRESULT>(brush_app_);
         }
-        SetTextColor(hdc, RGB(55, 57, 64));
+        SetTextColor(hdc, RGB(48, 52, 62));
         return reinterpret_cast<LRESULT>(brush_app_);
     }
     case WM_CTLCOLOREDIT: {
@@ -297,7 +345,7 @@ LRESULT MainWindow::OnMessage(const UINT message, const WPARAM wParam, const LPA
         {
             const HDC hdc = reinterpret_cast<HDC>(wParam);
             SetBkMode(hdc, TRANSPARENT);
-            SetTextColor(hdc, RGB(55, 57, 64));
+            SetTextColor(hdc, RGB(36, 52, 92));
             return reinterpret_cast<LRESULT>(brush_app_);
         }
         break;
@@ -313,6 +361,104 @@ void MainWindow::ApplyUiFont(const HWND control)
     if (font_ui_ && control)
     {
         SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(font_ui_), TRUE);
+    }
+}
+
+void MainWindow::DrawToolbarActionButton(const DRAWITEMSTRUCT& dis) const
+{
+    COLORREF fill{};
+    COLORREF border{};
+    switch (dis.CtlID)
+    {
+    case IDC_BTN_ACTION1:
+        fill = RGB(0, 118, 214);
+        border = RGB(0, 82, 168);
+        break;
+    case IDC_BTN_ACTION2:
+        fill = RGB(198, 54, 45);
+        border = RGB(148, 38, 32);
+        break;
+    case IDC_BTN_ACTION3:
+        fill = RGB(52, 132, 58);
+        border = RGB(36, 98, 42);
+        break;
+    default:
+        return;
+    }
+
+    if (dis.itemState & ODS_DISABLED)
+    {
+        fill = RGB(158, 162, 172);
+        border = RGB(120, 124, 132);
+    }
+    else
+    {
+        if (dis.itemState & ODS_SELECTED)
+        {
+            auto dim = [](const COLORREF c) {
+                auto d = [](const BYTE x) {
+                    const int v = static_cast<int>(x) * 82 / 100;
+                    return static_cast<BYTE>(v);
+                };
+                return RGB(d(GetRValue(c)), d(GetGValue(c)), d(GetBValue(c)));
+            };
+            fill = dim(fill);
+            border = dim(border);
+        }
+        else if (GetPropW(dis.hwndItem, L"LibHot"))
+        {
+            auto bright = [](const COLORREF c) {
+                auto b = [](const BYTE x) {
+                    int v = static_cast<int>(x) * 108 / 100;
+                    if (v > 255)
+                    {
+                        v = 255;
+                    }
+                    return static_cast<BYTE>(v);
+                };
+                return RGB(b(GetRValue(c)), b(GetGValue(c)), b(GetBValue(c)));
+            };
+            fill = bright(fill);
+        }
+    }
+
+    RECT inner = dis.rcItem;
+    InflateRect(&inner, -1, -1);
+
+    const HDC dc = dis.hDC;
+    HBRUSH br = CreateSolidBrush(fill);
+    FillRect(dc, &inner, br);
+    DeleteObject(br);
+
+    HBRUSH frame = CreateSolidBrush(border);
+    FrameRect(dc, &dis.rcItem, frame);
+    DeleteObject(frame);
+
+    wchar_t caption[160]{};
+    GetWindowTextW(dis.hwndItem, caption, static_cast<int>(std::size(caption)));
+
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, dis.itemState & ODS_DISABLED ? RGB(235, 236, 240) : RGB(255, 255, 255));
+
+    HFONT old_font = nullptr;
+    if (font_ui_)
+    {
+        old_font = static_cast<HFONT>(SelectObject(dc, font_ui_));
+    }
+
+    RECT text_rc = dis.rcItem;
+    DrawTextW(dc, caption, -1, &text_rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    if (old_font)
+    {
+        SelectObject(dc, old_font);
+    }
+
+    if ((dis.itemState & ODS_FOCUS) && !(dis.itemState & ODS_DISABLED))
+    {
+        RECT focus_rc = dis.rcItem;
+        InflateRect(&focus_rc, -4, -4);
+        DrawFocusRect(dc, &focus_rc);
     }
 }
 
@@ -352,12 +498,15 @@ void MainWindow::OnCreate()
     wchar_t t1[] = L"Книги";
     wchar_t t2[] = L"Читатели";
     wchar_t t3[] = L"Выдачи";
+    wchar_t t4[] = L"История выдач";
     tie.pszText = t1;
     TabCtrl_InsertItem(tab_, 0, &tie);
     tie.pszText = t2;
     TabCtrl_InsertItem(tab_, 1, &tie);
     tie.pszText = t3;
     TabCtrl_InsertItem(tab_, 2, &tie);
+    tie.pszText = t4;
+    TabCtrl_InsertItem(tab_, 3, &tie);
 
     const DWORD lv_style = WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS;
     const DWORD lv_ex = WS_EX_CLIENTEDGE;
@@ -367,10 +516,13 @@ void MainWindow::OnCreate()
                                     reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_LIST_READERS)), instance_, nullptr);
     list_loans_ = CreateWindowExW(lv_ex, WC_LISTVIEWW, L"", lv_style, 0, 0, 100, 100, hwnd_,
                                   reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_LIST_LOANS)), instance_, nullptr);
+    list_loan_history_ = CreateWindowExW(lv_ex, WC_LISTVIEWW, L"", lv_style, 0, 0, 100, 100, hwnd_,
+                                         reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_LIST_LOAN_HISTORY)), instance_,
+                                         nullptr);
 
     const DWORD lv_ext_style =
         LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_GRIDLINES | LVS_EX_AUTOSIZECOLUMNS;
-    for (const HWND lv : {list_books_, list_readers_, list_loans_})
+    for (const HWND lv : {list_books_, list_readers_, list_loans_, list_loan_history_})
     {
         ApplyUiFont(lv);
         ListView_SetExtendedListViewStyle(lv, static_cast<DWORD>(lv_ext_style));
@@ -393,18 +545,25 @@ void MainWindow::OnCreate()
     AddListColumn(list_loans_, 3, 88, L"Срок");
     AddListColumn(list_loans_, 4, 100, L"Возврат");
 
-    btn_action1_ =
-        CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | WS_TABSTOP, 0, 0, 152, kBtnH, hwnd_,
-                        reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_BTN_ACTION1)), instance_, nullptr);
-    btn_action2_ =
-        CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | WS_TABSTOP, 0, 0, 152, kBtnH, hwnd_,
-                        reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_BTN_ACTION2)), instance_, nullptr);
-    btn_action3_ =
-        CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | WS_TABSTOP, 0, 0, 120, kBtnH, hwnd_,
-                        reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_BTN_ACTION3)), instance_, nullptr);
+    AddListColumn(list_loan_history_, 0, 200, L"Книга");
+    AddListColumn(list_loan_history_, 1, 160, L"Читатель");
+    AddListColumn(list_loan_history_, 2, 88, L"Выдано");
+    AddListColumn(list_loan_history_, 3, 88, L"Срок");
+    AddListColumn(list_loan_history_, 4, 100, L"Возвращено");
+
+    const DWORD btn_style = WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | WS_TABSTOP;
+    btn_action1_ = CreateWindowExW(0, L"BUTTON", L"", btn_style, 0, 0, 152, kBtnH, hwnd_,
+                                   reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_BTN_ACTION1)), instance_, nullptr);
+    btn_action2_ = CreateWindowExW(0, L"BUTTON", L"", btn_style, 0, 0, 152, kBtnH, hwnd_,
+                                   reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_BTN_ACTION2)), instance_, nullptr);
+    btn_action3_ = CreateWindowExW(0, L"BUTTON", L"", btn_style, 0, 0, 120, kBtnH, hwnd_,
+                                   reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_BTN_ACTION3)), instance_, nullptr);
     ApplyUiFont(btn_action1_);
     ApplyUiFont(btn_action2_);
     ApplyUiFont(btn_action3_);
+    SetWindowSubclass(btn_action1_, ToolbarButtonSubclassProc, 1, 0);
+    SetWindowSubclass(btn_action2_, ToolbarButtonSubclassProc, 2, 0);
+    SetWindowSubclass(btn_action3_, ToolbarButtonSubclassProc, 3, 0);
 
     status_bar_ = CreateWindowExW(0, STATUSCLASSNAMEW, nullptr, WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP, 0, 0, 0, 0,
                                   hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_STATUS_BAR)), instance_, nullptr);
@@ -418,6 +577,11 @@ void MainWindow::OnCreate()
     RECT rc{};
     GetClientRect(hwnd_, &rc);
     LayoutChildren(static_cast<unsigned>(rc.right), static_cast<unsigned>(rc.bottom));
+
+    if (!main_window_title_.empty())
+    {
+        SetWindowTextW(hwnd_, main_window_title_.c_str());
+    }
 }
 
 void MainWindow::OnDestroy()
@@ -452,15 +616,15 @@ void MainWindow::LayoutChildren(const unsigned width, const unsigned height)
 
     MoveWindow(headline_static_, static_cast<int>(kMargin), static_cast<int>(y),
                 static_cast<int>(width - kMargin * 2), static_cast<int>(kHeadlineH), TRUE);
-    y += kHeadlineH + kGap / 2;
+    y += kHeadlineH + kGapAfterHeadline;
 
     MoveWindow(group_search_, static_cast<int>(kMargin), static_cast<int>(y), static_cast<int>(width - kMargin * 2),
                 static_cast<int>(kSearchBlockH), TRUE);
-    constexpr int inner_pad = 18;
+    constexpr int inner_pad = 22;
     const int inner_x = static_cast<int>(kMargin + inner_pad);
     const int inner_w = static_cast<int>(width - kMargin * 2 - inner_pad * 2);
-    MoveWindow(search_hint_static_, inner_x, static_cast<int>(y + 20), inner_w, 22, TRUE);
-    MoveWindow(edit_search_, inner_x, static_cast<int>(y + 46), inner_w, 28, TRUE);
+    MoveWindow(search_hint_static_, inner_x, static_cast<int>(y + 30), inner_w, 24, TRUE);
+    MoveWindow(edit_search_, inner_x, static_cast<int>(y + 58), inner_w, 30, TRUE);
     y += kSearchBlockH + kGap;
 
     if (content_bottom <= y + 80)
@@ -482,6 +646,7 @@ void MainWindow::LayoutChildren(const unsigned width, const unsigned height)
     MoveWindow(list_books_, ox, oy, lw, lh, TRUE);
     MoveWindow(list_readers_, ox, oy, lw, lh, TRUE);
     MoveWindow(list_loans_, ox, oy, lw, lh, TRUE);
+    MoveWindow(list_loan_history_, ox, oy, lw, lh, TRUE);
 
     const unsigned btn_y = height - status_bar_height_ - kBtnBarH;
     const unsigned btn_gap = 12;
@@ -525,6 +690,9 @@ void MainWindow::UpdateStatusBar()
     case 2:
         hint = L"Выдачи — оформление выдачи и возврат по выбранной записи.";
         break;
+    case 3:
+        hint = L"История — завершённые выдачи (только просмотр). Поиск по тем же полям.";
+        break;
     default:
         break;
     }
@@ -540,16 +708,33 @@ void MainWindow::UpdateTabUi()
         SetWindowTextW(btn_action1_, L"Добавить книгу");
         SetWindowTextW(btn_action2_, L"Удалить книгу");
         SetWindowTextW(btn_action3_, L"Обновить список");
+        EnableWindow(btn_action1_, TRUE);
+        EnableWindow(btn_action2_, TRUE);
+        EnableWindow(btn_action3_, TRUE);
         break;
     case 1:
         SetWindowTextW(btn_action1_, L"Добавить читателя");
         SetWindowTextW(btn_action2_, L"Удалить читателя");
         SetWindowTextW(btn_action3_, L"Обновить список");
+        EnableWindow(btn_action1_, TRUE);
+        EnableWindow(btn_action2_, TRUE);
+        EnableWindow(btn_action3_, TRUE);
         break;
     case 2:
         SetWindowTextW(btn_action1_, L"Выдать книгу");
         SetWindowTextW(btn_action2_, L"Принять возврат");
         SetWindowTextW(btn_action3_, L"Обновить список");
+        EnableWindow(btn_action1_, TRUE);
+        EnableWindow(btn_action2_, TRUE);
+        EnableWindow(btn_action3_, TRUE);
+        break;
+    case 3:
+        SetWindowTextW(btn_action1_, L"");
+        SetWindowTextW(btn_action2_, L"");
+        SetWindowTextW(btn_action3_, L"Обновить список");
+        EnableWindow(btn_action1_, FALSE);
+        EnableWindow(btn_action2_, FALSE);
+        EnableWindow(btn_action3_, TRUE);
         break;
     default:
         break;
@@ -563,9 +748,11 @@ void MainWindow::ShowTab(const int index)
     const int show_books = index == 0 ? SW_SHOW : SW_HIDE;
     const int show_readers = index == 1 ? SW_SHOW : SW_HIDE;
     const int show_loans = index == 2 ? SW_SHOW : SW_HIDE;
+    const int show_history = index == 3 ? SW_SHOW : SW_HIDE;
     ShowWindow(list_books_, show_books);
     ShowWindow(list_readers_, show_readers);
     ShowWindow(list_loans_, show_loans);
+    ShowWindow(list_loan_history_, show_history);
     UpdateTabUi();
 }
 
@@ -771,12 +958,12 @@ void MainWindow::RenderReaders(const std::vector<Reader>& items)
     }
 }
 
-void MainWindow::RenderLoans(const std::vector<Loan>& items)
+void MainWindow::RenderActiveLoans(const std::vector<Loan>& items)
 {
     ListView_DeleteAllItems(list_loans_);
     if (items.empty())
     {
-        InsertListEmptyHint(list_loans_, L"Выдач нет — нажмите «Выдать книгу».");
+        InsertListEmptyHint(list_loans_, L"Нет активных выдач — нажмите «Выдать книгу».");
         return;
     }
     int row = 0;
@@ -794,7 +981,35 @@ void MainWindow::RenderLoans(const std::vector<Loan>& items)
         SetListCell(list_loans_, row, 1, l.reader_name);
         SetListCell(list_loans_, row, 2, l.loaned_at);
         SetListCell(list_loans_, row, 3, l.due_at);
-        SetListCell(list_loans_, row, 4, l.returned_at.empty() ? L"активна" : l.returned_at);
+        SetListCell(list_loans_, row, 4, L"активна");
+        ++row;
+    }
+}
+
+void MainWindow::RenderLoanHistory(const std::vector<Loan>& items)
+{
+    ListView_DeleteAllItems(list_loan_history_);
+    if (items.empty())
+    {
+        InsertListEmptyHint(list_loan_history_, L"История пуста — после возврата книги запись появится здесь.");
+        return;
+    }
+    int row = 0;
+    for (const Loan& l : items)
+    {
+        wchar_t book_buf[512]{};
+        wcsncpy_s(book_buf, l.book_title.c_str(), _TRUNCATE);
+        LVITEMW it{};
+        it.mask = LVIF_TEXT | LVIF_PARAM;
+        it.iItem = row;
+        it.iSubItem = 0;
+        it.lParam = static_cast<LPARAM>(l.id);
+        it.pszText = book_buf;
+        ListView_InsertItem(list_loan_history_, &it);
+        SetListCell(list_loan_history_, row, 1, l.reader_name);
+        SetListCell(list_loan_history_, row, 2, l.loaned_at);
+        SetListCell(list_loan_history_, row, 3, l.due_at);
+        SetListCell(list_loan_history_, row, 4, l.returned_at);
         ++row;
     }
 }
