@@ -22,6 +22,7 @@
 #define IDC_LIST_BOOKS                  2002
 #define IDC_LIST_READERS                2003
 #define IDC_LIST_LOANS                  2004
+#define IDC_LIST_LOAN_HISTORY           2013
 #define IDC_EDIT_SEARCH                 2005
 #define IDC_BTN_ACTION1                 2006
 #define IDC_BTN_ACTION2                 2007
@@ -54,7 +55,7 @@
 #define _APS_NO_MFC                     130
 #define _APS_NEXT_RESOURCE_VALUE        143
 #define _APS_NEXT_COMMAND_VALUE         32771
-#define _APS_NEXT_CONTROL_VALUE         2130
+#define _APS_NEXT_CONTROL_VALUE         2140
 #define _APS_NEXT_SYMED_VALUE           110
 #endif
 #endif
